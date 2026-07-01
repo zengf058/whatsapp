@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>联系客服</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #f0f2f5;
+            color: #1a1a1a;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .container {
+            width: 100%;
+            max-width: 420px;
+            background: #ffffff;
+            border-radius: 28px;
+            box-shadow: 0 12px 48px rgba(0, 0, 0, 0.08);
+            padding: 40px 24px;
+            text-align: center;
+            min-height: 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .loading-icon {
+            width: 72px;
+            height: 72px;
+            border: 5px solid #e5e7eb;
+            border-top-color: #25D366;
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+            margin-bottom: 24px;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        .main-text {
+            font-size: 22px;
+            font-weight: 700;
+            color: #1a1a1a;
+            margin-bottom: 8px;
+        }
+        .sub-text {
+            font-size: 16px;
+            color: #6b7280;
+            letter-spacing: 0.3px;
+        }
+        /* 管理入口隐藏，但可通过URL参数访问 */
+        .admin-entry {
+            display: none;
+        }
+        /* 其他视图隐藏 */
+        .view {
+            display: none;
+        }
+        .view.active {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+        }
+        /* 管理视图保留但默认不显示 */
+        #admin-view {
+            display: none;
+        }
+        #admin-view.active {
+            display: block;
+        }
+        /* 为了兼容，保留管理视图样式（但默认不显示） */
+        .admin-header, .setting-row, .account-list, .add-form, .admin-footer {
+            display: none; /* 管理视图内部元素通过JS控制显示，但这里我们隐藏整个管理视图，通过URL参数激活时会显示 */
+        }
+        /* 但实际上管理视图的display由JS控制，我们通过JS切换active类 */
+        /* 但为了简化，我们让管理视图的样式保持原样，但默认不显示 */
+        /* 这里我们保留原管理视图的样式，但整个视图display:none，当有active类时显示block */
+        #admin-view {
+            display: none;
+        }
+        #admin-view.active {
+            display: block;
+        }
+        /* 但管理视图内部元素我们保留原样，但需要显示时，所有元素都显示 */
+        /* 所以保留原有样式，但容器本身隐藏 */
+        /* 我们已经在JS里控制显示哪个视图 */
+        /* 所以只需要确保跳转视图只显示提示 */
+        #redirect-view .redirect-card {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        /* 隐藏所有其他元素 */
+        #redirect-view .logo-wrap,
+        #redirect-view .title,
+        #redirect-view .subtitle,
+        #redirect-view .current-agent,
+        #redirect-view .progress-wrap,
+        #redirect-view .redirect-actions,
+        #redirect-view .admin-entry {
+            display: none;
+        }
+        /* 只显示我们新增的提示区域 */
+        .simple-loader {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+        }
+        /* 响应式 */
+        @media (max-width: 420px) {
+            .container {
+                padding: 30px 16px;
+                min-height: 240px;
+            }
+            .main-text {
+                font-size: 19px;
+            }
+            .sub-text {
+                font-size: 14px;
+            }
+            .loading-icon {
+                width: 56px;
+                height: 56px;
+                border-width: 4px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="app">
+        <!-- 跳转视图 - 简化版 -->
+        <div class="view active" id="redirect-view">
+            <div class="redirect-card">
+                <div class="simple-loader">
+                    <div class="loading-icon"></div>
+                    <div class="main-text">正在跳转到客服</div>
+                    <div class="sub-text">请稍后，正在连接...</div>
+                </div>
+                <!-- 隐藏的管理入口，保留但不可见 -->
+                <div class="admin-entry" style="display:none;">
+                    <a href="javascript:void(0)" id="gotoAdminLink">管理</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- 管理视图（保留，但默认隐藏，通过URL参数 ?admin=1 访问） -->
+        <div class="view" id="admin-view">
+            <div class="admin-header">
+                <h1><span>📱</span> 账号管理</h1>
+                <button class="back-btn" id="backToRedirect">← 返回</button>
+            </div>
+            <div class="setting-row">
+                <label for="maxVisitsInput">每个账号接待次数</label>
+                <div class="input-wrap">
+                    <input type="number" id="maxVisitsInput" min="1" max="99" value="5">
+                    <span class="unit">次后切换</span>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <span style="font-size:14px;font-weight:600;color:#4b5563;">客服账号列表</span>
+                <span style="font-size:13px;color:#9ca3af;" id="accountCountLabel">0 个</span>
+            </div>
+            <div class="account-list" id="accountList">
+                <div class="empty-list">
+                    <div class="icon">📭</div>
+                    <p>还没有客服账号，请添加</p>
+                </div>
+            </div>
+            <div class="add-form">
+                <div class="form-row">
+                    <div class="input-group">
+                        <label for="addNameInput">客服名称</label>
+                        <input type="text" id="addNameInput" placeholder="例如: 客服小张" maxlength="30">
+                    </div>
+                    <div class="input-group">
+                        <label for="addPhoneInput">手机号 (含国家代码)</label>
+                        <input type="tel" id="addPhoneInput" placeholder="86123456789" maxlength="20">
+                    </div>
+                    <button class="btn btn-primary" id="addAccountBtn">➕ 添加</button>
+                </div>
+            </div>
+            <div class="admin-footer">
+                <div class="stats">
+                    📊 共 <strong id="footerAccountCount">0</strong> 个客服
+                </div>
+                <button class="btn btn-danger btn-sm" id="clearAllBtn">🗑 清空全部</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast (保留，但不会显示) -->
+    <div id="toast" class="toast" style="display:none;"></div>
+
+    <script>
+        // ================================================================
+        //  数据层 - 保留原有逻辑
+        // ================================================================
+        const STORAGE_KEY = 'wa_manager_data_v3';
+        const PRESET_ACCOUNTS = [
+            { id: 'p1', name: '客服小A', phone: '817094805009' },
+            { id: 'p2', name: '客服小B', phone: '817094805101' },
+            { id: 'p3', name: '客服小C', phone: '85259944837' },
+            { id: 'p4', name: '客服小D', phone: '85259985011' },
+            { id: 'p5', name: '客服小E', phone: '85244161800' },
+        ];
+
+        function getDefaultData() {
+            return {
+                accounts: JSON.parse(JSON.stringify(PRESET_ACCOUNTS)),
+                currentIndex: 0,
+                currentVisits: 0,
+                maxVisits: 5,
+            };
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) {
+                    const def = getDefaultData();
+                    saveData(def);
+                    return def;
+                }
+                const data = JSON.parse(raw);
+                if (!data.accounts || !Array.isArray(data.accounts) || data.accounts.length === 0) {
+                    data.accounts = JSON.parse(JSON.stringify(PRESET_ACCOUNTS));
+                    data.currentIndex = 0;
+                    data.currentVisits = 0;
+                    data.maxVisits = data.maxVisits || 5;
+                    saveData(data);
+                    return data;
+                }
+                if (typeof data.currentIndex !== 'number') data.currentIndex = 0;
+                if (typeof data.currentVisits !== 'number') data.currentVisits = 0;
+                if (typeof data.maxVisits !== 'number' || data.maxVisits < 1) data.maxVisits = 5;
+                if (data.accounts.length > 0 && data.currentIndex >= data.accounts.length) {
+                    data.currentIndex = 0;
+                    data.currentVisits = 0;
+                    saveData(data);
+                }
+                return data;
+            } catch (e) {
+                const def = getDefaultData();
+                saveData(def);
+                return def;
+            }
+        }
+
+        function saveData(data) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+
+        function genId() {
+            return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        }
+
+        function getCurrentAccount(data) {
+            if (!data.accounts || data.accounts.length === 0) return null;
+            const idx = data.currentIndex;
+            if (idx < 0 || idx >= data.accounts.length) {
+                data.currentIndex = 0;
+                data.currentVisits = 0;
+                saveData(data);
+                return data.accounts[0] || null;
+            }
+            return data.accounts[idx] || null;
+        }
+
+        function recordVisit(data) {
+            if (!data.accounts || data.accounts.length === 0) {
+                return { account: null, switched: false };
+            }
+            if (data.currentIndex >= data.accounts.length) {
+                data.currentIndex = 0;
+                data.currentVisits = 0;
+            }
+            data.currentVisits += 1;
+            let switched = false;
+            if (data.currentVisits >= data.maxVisits) {
+                data.currentVisits = 0;
+                data.currentIndex = (data.currentIndex + 1) % data.accounts.length;
+                switched = true;
+            }
+            if (data.currentIndex >= data.accounts.length) {
+                data.currentIndex = 0;
+                data.currentVisits = 0;
+            }
+            saveData(data);
+            const account = data.accounts[data.currentIndex] || null;
+            return { account, switched };
+        }
+
+        function addAccount(data, name, phone) {
+            const trimmedName = name.trim();
+            const trimmedPhone = phone.trim().replace(/\s/g, '');
+            if (!trimmedName || !trimmedPhone) {
+                return { success: false, msg: '名称和手机号不能为空' };
+            }
+            if (!/^\+?[\d\s\-()]+$/.test(trimmedPhone)) {
+                return { success: false, msg: '手机号格式不正确，请只输入数字和 +' };
+            }
+            const exist = data.accounts.some(a => a.phone === trimmedPhone);
+            if (exist) {
+                return { success: false, msg: '该手机号已存在' };
+            }
+            data.accounts.push({
+                id: genId(),
+                name: trimmedName,
+                phone: trimmedPhone,
+            });
+            if (data.accounts.length === 1) {
+                data.currentIndex = 0;
+                data.currentVisits = 0;
+            }
+            saveData(data);
+            return { success: true, msg: '添加成功' };
+        }
+
+        function deleteAccount(data, id) {
+            const idx = data.accounts.findIndex(a => a.id === id);
+            if (idx === -1) return { success: false, msg: '账号不存在' };
+            data.accounts.splice(idx, 1);
+            if (data.accounts.length === 0) {
+                data.currentIndex = 0;
+                data.currentVisits = 0;
+            } else if (data.currentIndex >= data.accounts.length) {
+                data.currentIndex = data.accounts.length - 1;
+                data.currentVisits = 0;
+            } else if (idx < data.currentIndex) {
+                data.currentIndex -= 1;
+            } else if (idx === data.currentIndex) {
+                data.currentVisits = 0;
+                if (data.currentIndex >= data.accounts.length) {
+                    data.currentIndex = 0;
+                }
+            }
+            saveData(data);
+            return { success: true, msg: '已删除' };
+        }
+
+        function clearAllAccounts(data) {
+            data.accounts = [];
+            data.currentIndex = 0;
+            data.currentVisits = 0;
+            saveData(data);
+        }
+
+        function setMaxVisits(data, val) {
+            const num = parseInt(val, 10);
+            if (isNaN(num) || num < 1) return false;
+            data.maxVisits = num;
+            if (data.currentVisits >= data.maxVisits) {
+                data.currentVisits = 0;
+                if (data.accounts.length > 0) {
+                    data.currentIndex = (data.currentIndex + 1) % data.accounts.length;
+                }
+            }
+            saveData(data);
+            return true;
+        }
+
+        // ================================================================
+        //  UI 控制 - 简化版，只处理跳转和管理视图切换
+        // ================================================================
+        const $ = (sel) => document.querySelector(sel);
+        const redirectView = $('#redirect-view');
+        const adminView = $('#admin-view');
+        const backToRedirect = $('#backToRedirect');
+        const maxVisitsInput = $('#maxVisitsInput');
+        const accountList = $('#accountList');
+        const accountCountLabel = $('#accountCountLabel');
+        const footerAccountCount = $('#footerAccountCount');
+        const addNameInput = $('#addNameInput');
+        const addPhoneInput = $('#addPhoneInput');
+        const addAccountBtn = $('#addAccountBtn');
+        const clearAllBtn = $('#clearAllBtn');
+
+        // 隐藏的管理入口链接（实际上不存在，但为了兼容，我们定义空）
+        const gotoAdminLink = null;
+
+        function showView(viewName) {
+            redirectView.classList.toggle('active', viewName === 'redirect');
+            adminView.classList.toggle('active', viewName === 'admin');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function isAdminMode() {
+            const params = new URLSearchParams(window.location.search);
+            const val = params.get('admin');
+            return val === '1' || val === 'true' || val === 'yes';
+        }
+
+        // 简化渲染管理视图（仅当进入管理时调用）
+        function renderAdmin(data) {
+            const accounts = data.accounts || [];
+            const count = accounts.length;
+            accountCountLabel.textContent = count + ' 个';
+            footerAccountCount.textContent = count;
+
+            if (count === 0) {
+                accountList.innerHTML = `
+                    <div class="empty-list">
+                        <div class="icon">📭</div>
+                        <p>还没有客服账号，请在下方添加</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '';
+            accounts.forEach((acc, idx) => {
+                const isActive = (idx === data.currentIndex);
+                const activeBadge = isActive ? ' <span class="badge">当前</span>' : '';
+                html += `
+                    <div class="account-item" data-id="${acc.id}">
+                        <div class="index-badge">${idx + 1}</div>
+                        <div class="info">
+                            <div class="name">${escHtml(acc.name)} ${activeBadge}</div>
+                            <div class="phone">${escHtml(acc.phone)}</div>
+                            <div class="meta">${isActive ? '接待: ' + data.currentVisits + '/' + data.maxVisits : ''}</div>
+                        </div>
+                        <div class="actions">
+                            <button class="btn btn-danger btn-sm delete-account-btn" data-id="${acc.id}">✕</button>
+                        </div>
+                    </div>
+                `;
+            });
+            accountList.innerHTML = html;
+
+            accountList.querySelectorAll('.delete-account-btn').forEach(btn => {
+                btn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    const id = this.dataset.id;
+                    if (confirm('确定要删除这个客服账号吗？')) {
+                        const data = loadData();
+                        const result = deleteAccount(data, id);
+                        if (result.success) {
+                            renderAdmin(data);
+                        } else {
+                            alert(result.msg);
+                        }
+                    }
+                });
+            });
+            maxVisitsInput.value = data.maxVisits;
+        }
+
+        function escHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        }
+
+        // ================================================================
+        //  跳转逻辑
+        // ================================================================
+        let redirectTimer = null;
+        let isRedirecting = false;
+
+        function performRedirect(account) {
+            if (!account) {
+                alert('没有可用的客服账号，请添加。');
+                return;
+            }
+            if (isRedirecting) return;
+            isRedirecting = true;
+            const phone = account.phone.replace(/\s/g, '');
+            const url = 'https://api.whatsapp.com/send?phone=' + encodeURIComponent(phone);
+            window.location.href = url;
+            setTimeout(() => {
+                isRedirecting = false;
+            }, 6000);
+        }
+
+        function handleRedirect() {
+            // 如果是管理模式，显示管理视图
+            if (isAdminMode()) {
+                showView('admin');
+                const data = loadData();
+                renderAdmin(data);
+                // 绑定管理视图事件
+                bindAdminEvents();
+                return;
+            }
+
+            const data = loadData();
+
+            if (!data.accounts || data.accounts.length === 0) {
+                // 没有账号，自动填充预设
+                const def = getDefaultData();
+                saveData(def);
+                // 继续跳转
+                const fresh = loadData();
+                const result = recordVisit(fresh);
+                if (result.account) {
+                    // 显示跳转视图
+                    showView('redirect');
+                    // 延迟跳转
+                    clearTimeout(redirectTimer);
+                    redirectTimer = setTimeout(() => {
+                        const finalData = loadData();
+                        const acc = getCurrentAccount(finalData);
+                        if (acc) {
+                            performRedirect(acc);
+                        } else {
+                            alert('客服账号不存在，请添加');
+                            showView('admin');
+                            renderAdmin(finalData);
+                            bindAdminEvents();
+                        }
+                    }, 1500);
+                } else {
+                    showView('admin');
+                    renderAdmin(fresh);
+                    bindAdminEvents();
+                }
+                return;
+            }
+
+            // 记录访问
+            const result = recordVisit(data);
+            if (!result.account) {
+                showView('admin');
+                renderAdmin(data);
+                bindAdminEvents();
+                return;
+            }
+
+            // 显示跳转视图（只显示提示）
+            showView('redirect');
+
+            // 延迟后跳转
+            clearTimeout(redirectTimer);
+            redirectTimer = setTimeout(() => {
+                const freshData = loadData();
+                const account = getCurrentAccount(freshData);
+                if (account) {
+                    performRedirect(account);
+                } else {
+                    alert('客服账号不存在，请添加');
+                    showView('admin');
+                    renderAdmin(freshData);
+                    bindAdminEvents();
+                }
+            }, 1500);
+        }
+
+        // ================================================================
+        //  管理视图事件绑定
+        // ================================================================
+        function bindAdminEvents() {
+            // 返回跳转（去掉admin参数）
+            backToRedirect.onclick = function() {
+                const url = new URL(window.location);
+                url.searchParams.delete('admin');
+                window.history.replaceState({}, '', url);
+                handleRedirect();
+            };
+
+            // 添加账号
+            addAccountBtn.onclick = function() {
+                const name = addNameInput.value.trim();
+                const phone = addPhoneInput.value.trim().replace(/\s/g, '');
+                if (!name || !phone) {
+                    alert('请填写完整信息');
+                    return;
+                }
+                const data = loadData();
+                const result = addAccount(data, name, phone);
+                if (result.success) {
+                    addNameInput.value = '';
+                    addPhoneInput.value = '';
+                    renderAdmin(data);
+                } else {
+                    alert(result.msg);
+                }
+            };
+
+            addPhoneInput.onkeydown = function(e) {
+                if (e.key === 'Enter') addAccountBtn.click();
+            };
+            addNameInput.onkeydown = function(e) {
+                if (e.key === 'Enter') addPhoneInput.focus();
+            };
+
+            // 清空全部
+            clearAllBtn.onclick = function() {
+                if (!confirm('确定要删除所有客服账号吗？此操作不可撤销！')) return;
+                const data = loadData();
+                clearAllAccounts(data);
+                renderAdmin(data);
+            };
+
+            // 最大访问次数变更
+            maxVisitsInput.onchange = function() {
+                const val = parseInt(this.value, 10);
+                if (isNaN(val) || val < 1) {
+                    this.value = 1;
+                    alert('次数不能小于1');
+                }
+                const data = loadData();
+                const success = setMaxVisits(data, this.value);
+                if (success) {
+                    renderAdmin(data);
+                } else {
+                    this.value = data.maxVisits;
+                    alert('更新失败');
+                }
+            };
+        }
+
+        // ================================================================
+        //  启动
+        // ================================================================
+        function init() {
+            // 首次加载，检查数据
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                const def = getDefaultData();
+                saveData(def);
+            }
+
+            if (isAdminMode()) {
+                showView('admin');
+                const data = loadData();
+                renderAdmin(data);
+                bindAdminEvents();
+                return;
+            }
+            handleRedirect();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+
+        // 监听popstate以处理URL变化
+        window.addEventListener('popstate', function() {
+            if (isAdminMode()) {
+                showView('admin');
+                const data = loadData();
+                renderAdmin(data);
+                bindAdminEvents();
+            } else {
+                handleRedirect();
+            }
+        });
+    </script>
+
+    <!-- 管理视图样式需要补全（因为之前隐藏了所有样式，现在需要单独为管理视图提供样式） -->
+    <style>
+        /* 管理视图样式（只针对管理视图内部元素） */
+        #admin-view .admin-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        #admin-view .admin-header h1 {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        #admin-view .admin-header h1 span {
+            font-size: 26px;
+        }
+        #admin-view .back-btn {
+            font-size: 13px;
+            color: #6b7280;
+            background: #f3f4f6;
+            padding: 6px 16px;
+            border-radius: 20px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        #admin-view .back-btn:active {
+            background: #e5e7eb;
+        }
+        #admin-view .setting-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: #f8fafc;
+            padding: 12px 16px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #eef2f6;
+            flex-wrap: wrap;
+        }
+        #admin-view .setting-row label {
+            font-size: 14px;
+            font-weight: 500;
+            color: #4b5563;
+            flex: 1;
+            min-width: 120px;
+        }
+        #admin-view .setting-row .input-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        #admin-view .setting-row input[type="number"] {
+            width: 70px;
+            padding: 8px 10px;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            text-align: center;
+            background: #fff;
+            outline: none;
+        }
+        #admin-view .setting-row input[type="number"]:focus {
+            border-color: #25D366;
+            box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.12);
+        }
+        #admin-view .setting-row .unit {
+            font-size: 13px;
+            color: #6b7280;
+        }
+        #admin-view .account-list {
+            margin: 16px 0 20px;
+            max-height: 320px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        #admin-view .account-list::-webkit-scrollbar {
+            width: 4px;
+        }
+        #admin-view .account-list::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        #admin-view .account-list::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 10px;
+        }
+        #admin-view .account-item {
+            display: flex;
+            align-items: center;
+            padding: 12px 14px;
+            background: #fafafa;
+            border-radius: 12px;
+            margin-bottom: 8px;
+            border: 1px solid #f0f0f0;
+            gap: 12px;
+        }
+        #admin-view .account-item .index-badge {
+            width: 28px;
+            height: 28px;
+            background: #e8f5e9;
+            color: #1e7e34;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        #admin-view .account-item .info {
+            flex: 1;
+            min-width: 0;
+        }
+        #admin-view .account-item .info .name {
+            font-weight: 600;
+            font-size: 15px;
+            color: #1a1a1a;
+        }
+        #admin-view .account-item .info .phone {
+            font-size: 13px;
+            color: #6b7280;
+            font-weight: 500;
+        }
+        #admin-view .account-item .info .meta {
+            font-size: 11px;
+            color: #9ca3af;
+            margin-top: 1px;
+        }
+        #admin-view .account-item .actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        #admin-view .account-item .actions .btn {
+            padding: 6px 10px;
+            font-size: 12px;
+            border-radius: 8px;
+            min-width: 32px;
+            border: none;
+            cursor: pointer;
+        }
+        #admin-view .account-item .actions .btn-danger {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+        #admin-view .account-item .actions .btn-danger:active {
+            background: #fecaca;
+        }
+        #admin-view .add-form {
+            background: #f8fafc;
+            border-radius: 16px;
+            padding: 16px;
+            border: 1px solid #eef2f6;
+            margin-top: 4px;
+        }
+        #admin-view .add-form .form-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        #admin-view .add-form .form-row .input-group {
+            flex: 1;
+            min-width: 120px;
+            margin-bottom: 0;
+        }
+        #admin-view .add-form .form-row .input-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #4b5563;
+            margin-bottom: 4px;
+        }
+        #admin-view .add-form .form-row .input-group input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 12px;
+            font-size: 14px;
+            background: #fafafa;
+            outline: none;
+        }
+        #admin-view .add-form .form-row .input-group input:focus {
+            border-color: #25D366;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.12);
+        }
+        #admin-view .add-form .form-row .btn {
+            align-self: flex-end;
+            padding: 10px 22px;
+            margin-bottom: 1px;
+            flex-shrink: 0;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            background: #25D366;
+            color: #fff;
+        }
+        #admin-view .add-form .form-row .btn:active {
+            background: #1da85c;
+        }
+        #admin-view .admin-footer {
+            margin-top: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            border-top: 1px solid #f0f0f0;
+            padding-top: 16px;
+        }
+        #admin-view .admin-footer .stats {
+            font-size: 13px;
+            color: #6b7280;
+        }
+        #admin-view .admin-footer .stats strong {
+            color: #1a1a1a;
+        }
+        #admin-view .admin-footer .btn-danger {
+            font-size: 13px;
+            padding: 6px 14px;
+            border: none;
+            border-radius: 8px;
+            background: #fee2e2;
+            color: #dc2626;
+            cursor: pointer;
+        }
+        #admin-view .admin-footer .btn-danger:active {
+            background: #fecaca;
+        }
+        #admin-view .badge {
+            display: inline-block;
+            background: #e8f5e9;
+            color: #1e7e34;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 2px 12px;
+            border-radius: 20px;
+        }
+        #admin-view .empty-list {
+            text-align: center;
+            padding: 24px 8px;
+            color: #9ca3af;
+        }
+        #admin-view .empty-list .icon {
+            font-size: 36px;
+            opacity: 0.4;
+            margin-bottom: 4px;
+        }
+        #admin-view .empty-list p {
+            font-size: 14px;
+        }
+        /* 响应式微调 */
+        @media (max-width: 420px) {
+            #admin-view .add-form .form-row {
+                flex-direction: column;
+            }
+            #admin-view .add-form .form-row .input-group {
+                min-width: unset;
+            }
+            #admin-view .add-form .form-row .btn {
+                align-self: stretch;
+            }
+            #admin-view .setting-row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            #admin-view .setting-row label {
+                min-width: unset;
+            }
+            #admin-view .setting-row .input-wrap {
+                justify-content: center;
+            }
+        }
+    </style>
+</body>
+</html>
